@@ -41,6 +41,15 @@ const apiProxyTarget =
  */
 const proxyAgent = new http.Agent({ keepAlive: true, timeout: 4000 });
 
+/**
+ * Public hostnames the dev/preview server answers for. Railway sets
+ * RAILWAY_PUBLIC_DOMAIN to the address it generated for this service, so the
+ * site can be tested there before exercise.smartmatch.cloud points to it.
+ */
+const allowedHosts = [".smartmatch.cloud"];
+const railwayHost = process.env.RAILWAY_PUBLIC_DOMAIN?.trim();
+if (railwayHost) allowedHosts.push(railwayHost);
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
@@ -57,7 +66,7 @@ export default defineConfig({
     // hostname in the Host header; Vite's dev-server host check rejects
     // anything not in this list.
     // ".smartmatch.cloud" covers the domain and all its subdomains (Vite 6).
-    allowedHosts: [".smartmatch.cloud"],
+    allowedHosts,
     proxy: {
       "/api": {
         // Use IPv4 literal so Windows + Node do not prefer ::1 when the API binds 127.0.0.1 only.
@@ -94,7 +103,7 @@ export default defineConfig({
   },
   preview: {
     port: 4173,
-    allowedHosts: [".smartmatch.cloud"],
+    allowedHosts,
     proxy: {
       "/api": {
         target: apiProxyTarget,
