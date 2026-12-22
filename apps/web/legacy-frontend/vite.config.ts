@@ -20,7 +20,7 @@ const configuredProxyTarget = process.env.SMARTMATCH_API_PROXY_TARGET?.trim();
 const apiProxyTarget =
   configuredProxyTarget && configuredProxyTarget.length > 0
     ? configuredProxyTarget
-    : "http://127.0.0.1:8000";
+    : "http://127.0.0.1:8080";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -31,7 +31,7 @@ export default defineConfig({
   },
   server: {
     host: "0.0.0.0",
-    port: 5173,
+    port: 5174,
     proxy: {
       "/api": {
         // Use IPv4 literal so Windows + Node do not prefer ::1 when the API binds 127.0.0.1 only.
