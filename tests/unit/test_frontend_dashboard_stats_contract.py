@@ -19,9 +19,8 @@ evidence source". ``MetricSummary.value`` is ``null`` with an
 distinction, and a ``?? 0`` in the browser destroys it silently.
 
 **OQ-CBA-003 part 1 — a Connector reads an aggregate and never a student.**
-There is no unit-level feedback statistic in this API: the only feedback read a
-Connector has is the per-speaker aggregate, and the statistics surface points at
-the page that renders it rather than growing a second, hand-rolled copy. What it
+The unit-level route pools raw ratings and applies the differencing guard
+server-side. The statistics surface renders that response directly. What it
 must never do is publish a number the server withheld, name a student, or write
 down the suppression threshold — that value is a decided one that travels in
 ``minimum_responses`` and can move.
@@ -213,29 +212,30 @@ def test_the_statistics_surface_renders_no_percentage() -> None:
     assert "%" not in code, "the statistics surface renders a percentage"
 
 
-def test_the_statistics_surface_shows_no_individual_student_rating() -> None:
+def test_the_statistics_surface_reads_only_the_unit_aggregate() -> None:
     """OQ-CBA-003 part 1, held as an absence of reads rather than as a filter.
 
-    The per-speaker aggregate belongs to the feedback page. This surface links
-    to it and fetches no feedback of its own, so there is no response here for a
-    later edit to render a field out of.
+    The response contains a pooled mean/count or a suppression sentence, with
+    no student and no per-speaker breakdown.
     """
     code = _code_only(STATS_PAGE.read_text(encoding="utf-8"))
 
     for forbidden in (
         "fetchMySpeakerFeedback",
-        "fetchSpeakerFeedbackSummary",
-        "mean_rating",
-        "response_count",
         "student_id",
         "studentName",
         "who rated",
         "See all ratings",
     ):
         assert forbidden not in code, (
-            f"the statistics surface references {forbidden!r}; a Connector reads an aggregate "
-            "on the feedback page and never a student's rating anywhere"
+            f"the statistics surface references {forbidden!r}; a Connector never reads an "
+            "individual student's rating"
         )
+
+    assert "fetchUnitSpeakerFeedbackSummary" in code
+    assert "mean_rating" in code
+    assert "response_count" in code
+    assert "display_text" in code
 
 
 def test_the_statistics_surface_writes_down_no_suppression_threshold() -> None:
@@ -269,23 +269,19 @@ def test_the_statistics_surface_says_feedback_does_not_feed_matching() -> None:
     assert "does not feed matching" in text
 
 
-def test_the_statistics_surface_names_the_statistics_the_api_cannot_answer() -> None:
+def test_the_statistics_surface_names_only_the_gap_the_api_cannot_answer() -> None:
     """A gap is reported, never filled in by the browser.
 
-    Two are real and both are stated. There is no route that lists review items,
-    so the queue itself stays undrawable even though its *size* is a registered
-    metric; and there is no unit-level feedback aggregate, only the per-speaker
-    one. An empty list in either place would be a claim about the data when the
-    truth is a claim about the API.
+    There is no route that lists review items, so the queue itself stays
+    undrawable even though its *size* is a registered metric. Feedback is no
+    longer named as a gap because its unit aggregate now exists.
     """
     text = STATS_PAGE.read_text(encoding="utf-8")
 
     assert "GET /v1/review-items" in text, (
         "the surface must name the missing list route rather than drawing an empty queue"
     )
-    assert "feedback-summary" in text, (
-        "the surface must say that feedback is answerable per speaker only, and point at it"
-    )
+    assert "fetchUnitSpeakerFeedbackSummary" in text
 
 
 def test_the_statistics_surface_renders_the_servers_refusal() -> None:

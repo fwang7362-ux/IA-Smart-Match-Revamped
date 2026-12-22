@@ -8,9 +8,9 @@
  * says plainly what it would have shown and where that would have come from
  * (`PortalDatasetUnavailable`).
  *
- * What *is* real on this page comes from four `/v1` routes and nothing else:
+ * What *is* real on this page comes from five `/v1` routes and nothing else:
  * `GET /v1/me` for who the caller is, `GET /v1/me/portals` for the portal the
- * server granted them and the role and unit behind it, and the two reads the
+ * server granted them and the role and unit behind it, and the three reads the
  * statistics are drawn from. Neither identity route is derived in the browser,
  * and no identifier on this page is chosen by it.
  *
@@ -36,12 +36,14 @@
  *
  * ## Every number here has one owning server query (ADR-0011)
  *
- * Two reads, both of which count server-side:
+ * Three reads, all of which aggregate server-side:
  * `GET /v1/units/{unit_id}/metrics?surface=cba` for the registered metrics —
  * the review queue's size, Speaker Requests, and the four funnel counts as the
  * CBA product labels them — and
  * `GET /v1/units/{unit_id}/engagement/attendance-summary` for how much
- * attendance evidence the unit holds.
+ * attendance evidence the unit holds, and
+ * `GET /v1/units/{unit_id}/speaker-feedback-summary` for the privacy-safe
+ * pooled student-feedback result.
  *
  * Nothing on this page is folded, averaged, totalled or rounded. That is not
  * fastidiousness: a browser-side total is a second calculation of a published
@@ -55,18 +57,9 @@
  * found none — a different claim, and the one ADR-0011 rule 1 exists to keep
  * apart from the first.
  *
- * ## What this surface cannot report, and says so
+ * ## What this surface still cannot report, and says so
  *
- * Student feedback has no unit-level aggregate anywhere in this API. The only
- * Connector read is per speaker
- * (`GET /v1/units/{unit_id}/speakers/{speaker_id}/feedback-summary`), it is
- * aggregate-only by construction, and its suppression is the server's decision
- * carried in the response. So this page renders no feedback figure at all and
- * links to the page that does. Composing a unit-wide "average rating" here
- * would mean averaging aggregates in the browser — publishing a number no query
- * owns, out of values the server suppressed individually for anonymity.
- *
- * The review queue is the same shape of gap in the opposite direction: its
+ * The review queue's
  * *size* is a registered metric and appears below, but there is still no route
  * that lists the items, so no queue is drawn.
  *
@@ -85,8 +78,10 @@ import {
   ApiRequestError,
   fetchAttendanceSummary,
   fetchCbaUnitMetrics,
+  fetchUnitSpeakerFeedbackSummary,
   type AttendanceSummary,
   type MetricSummary,
+  type UnitSpeakerFeedbackSummary,
 } from "../../../lib/api";
 import { PortalDatasetUnavailable, PortalIdentityCard } from "../../components/PortalContent";
 import { grantedPortal } from "../../components/PortalGate";
@@ -286,21 +281,20 @@ function AttendanceEvidence({ state }: { state: Loaded<AttendanceSummary> }) {
 }
 
 /**
- * Student feedback, and why no number for it appears on this page.
+ * Student feedback, rendered from the server's unit-level aggregate.
  *
- * Customer §16 asks that a Connector be able to view student feedback, and they
- * can — one speaker at a time, on the page this links to. What does not exist
- * anywhere in this API is a *unit-level* aggregate, and the honest thing is to
- * say so rather than to build one here out of the per-speaker summaries. Those
- * are suppressed individually below a threshold precisely so that small numbers
- * of responses are not published; averaging what survived would republish, in a
- * figure nobody can drill into, exactly what the suppression withheld.
+ * The server pools the raw submitted ratings and applies both the response
+ * threshold and its differencing guard. This page renders that answer directly:
+ * `display_text` when suppressed, otherwise the provided mean and count. It
+ * never combines per-speaker summaries or reproduces the threshold.
  *
  * OQ-CBA-053 is stated here rather than left to the reader. This section sits
  * directly beneath a funnel of matching counts, and a rating placed near
  * "speakers matched" reads as an input to it unless the page says otherwise.
  */
-function StudentFeedbackPointer() {
+function StudentFeedbackSummary({ state }: { state: Loaded<UnitSpeakerFeedbackSummary> }) {
+  const summary = state.data;
+
   return (
     <section
       className="rounded-2xl border border-border p-6"
@@ -320,16 +314,35 @@ function StudentFeedbackPointer() {
             reason — so the two are not mistaken for one number.
           </p>
           <p className="text-sm leading-6 text-muted-foreground">
-            No figure for it appears on this page, and that is a limit of the API rather than a
-            layout choice. Feedback is answerable one speaker at a time (
-            <code className="rounded bg-muted px-1.5 py-0.5 text-xs">
-              GET /v1/units/&#123;unit_id&#125;/speakers/&#123;speaker_id&#125;/feedback-summary
-            </code>
-            ) and there is no unit-wide aggregate to read. Each speaker&apos;s summary is withheld
-            entirely until enough students have answered, with the threshold travelling in the
-            response, so combining the ones that survive would publish here what the server
-            declined to publish there.
+            This unit-wide result is pooled and privacy-checked by the server. It is never
+            reconstructed from the per-speaker summaries in your browser.
           </p>
+          {state.error !== null ? (
+            <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-foreground">
+              {state.error}
+            </p>
+          ) : summary === null ? (
+            <p className="text-sm text-muted-foreground">
+              {state.settled ? "No feedback summary was returned." : "Loading…"}
+            </p>
+          ) : summary.suppressed ? (
+            <p className="text-lg font-semibold text-foreground">{summary.display_text}</p>
+          ) : (
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-border/70 p-4">
+                <dt className="text-xs uppercase tracking-wide text-muted-foreground">Mean rating</dt>
+                <dd className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
+                  {summary.mean_rating}
+                </dd>
+              </div>
+              <div className="rounded-xl border border-border/70 p-4">
+                <dt className="text-xs uppercase tracking-wide text-muted-foreground">Responses</dt>
+                <dd className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
+                  {summary.response_count}
+                </dd>
+              </div>
+            </dl>
+          )}
           <p className="text-sm leading-6">
             <Link
               className="font-medium text-foreground underline underline-offset-4"
@@ -412,11 +425,16 @@ export function CoordinatorHome() {
 
   const [metrics, setMetrics] = useState<Loaded<MetricSummary[]>>(PENDING);
   const [attendance, setAttendance] = useState<Loaded<AttendanceSummary>>(PENDING);
+  const [feedback, setFeedback] = useState<Loaded<UnitSpeakerFeedbackSummary>>(PENDING);
 
   const load = useCallback(async () => {
     if (unitId === null) return;
 
-    // Two independent reads, settled independently. Letting one refusal decide
+    setMetrics(PENDING);
+    setAttendance(PENDING);
+    setFeedback(PENDING);
+
+    // Three independent reads, settled independently. Letting one refusal decide
     // what the other section shows would misreport which capability the server
     // actually withheld.
     try {
@@ -437,6 +455,17 @@ export function CoordinatorHome() {
       setAttendance({
         data: null,
         error: describeFailure(cause, "The attendance summary"),
+        settled: true,
+      });
+    }
+
+    try {
+      const summary = await fetchUnitSpeakerFeedbackSummary(unitId);
+      setFeedback({ data: summary, error: null, settled: true });
+    } catch (cause) {
+      setFeedback({
+        data: null,
+        error: describeFailure(cause, "The student feedback summary"),
         settled: true,
       });
     }
@@ -476,7 +505,7 @@ export function CoordinatorHome() {
         <>
           <RegisteredMetrics state={metrics} />
           <AttendanceEvidence state={attendance} />
-          <StudentFeedbackPointer />
+          <StudentFeedbackSummary state={feedback} />
         </>
       )}
 

@@ -33,6 +33,9 @@ FRONTEND_SRC = REPO_ROOT / "apps" / "web" / "legacy-frontend" / "src"
 
 API_LIB = FRONTEND_SRC / "lib" / "api.ts"
 MATCH_RUN_PAGE = FRONTEND_SRC / "app" / "pages" / "coordinator" / "CoordinatorMatchRuns.tsx"
+HOST_PAGE = FRONTEND_SRC / "app" / "pages" / "volunteer" / "VolunteerMyRequests.tsx"
+ROUTES = FRONTEND_SRC / "app" / "routes.tsx"
+HOST_LAYOUT = FRONTEND_SRC / "app" / "components" / "VolunteerPortalLayout.tsx"
 
 
 def _code_only(source: str) -> str:
@@ -76,6 +79,53 @@ def test_the_queue_response_type_keeps_the_truncation_answer() -> None:
     assert "requests" in body
     assert "truncated" in body
     assert "unit_id" in body
+
+
+def test_api_lib_reads_only_the_signed_in_hosts_requests() -> None:
+    """The host helper uses the self-scoped route, never the unit-wide queue."""
+    source = API_LIB.read_text(encoding="utf-8")
+    helper = source.split("export async function fetchMySpeakerRequests", 1)[1].split(
+        "\n}", 1
+    )[0]
+
+    assert "/host/speaker-requests" in helper
+    assert "encodeURIComponent(unitId)" in helper
+    assert "authenticated: true" in helper
+    for forbidden in ("userId", "hostId", "filedBy", "actor"):
+        assert forbidden not in helper
+
+
+def test_the_host_page_reads_only_the_host_route() -> None:
+    source = _code_only(HOST_PAGE.read_text(encoding="utf-8"))
+
+    assert "fetchMySpeakerRequests" in source
+    assert "fetchSpeakerRequests" not in source
+    assert "truncated" in source
+
+
+def test_the_host_page_composes_no_identifier_in_the_browser() -> None:
+    source = _code_only(HOST_PAGE.read_text(encoding="utf-8"))
+
+    assert "usePortalAccess" in source
+    assert "grantedPortal" in source
+    assert "useAuthenticatedPrincipal" in source
+    for forbidden in (
+        "getConfiguredUnitId",
+        "VITE_SMARTMATCH_UNIT_ID",
+        "unit_id=",
+        "user_id=",
+        "host_id=",
+    ):
+        assert forbidden not in source
+
+
+def test_the_host_readback_is_mounted_and_navigable() -> None:
+    routes = ROUTES.read_text(encoding="utf-8")
+    layout = HOST_LAYOUT.read_text(encoding="utf-8")
+
+    assert "VolunteerMyRequests" in routes
+    assert 'path: "my-requests"' in routes
+    assert "/volunteer-portal/my-requests" in layout
 
 
 def test_the_contact_type_carries_the_match_eligibility_the_server_computes() -> None:

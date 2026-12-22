@@ -109,6 +109,11 @@ const VolunteerSpeakerRequest = lazy(() =>
     default: m.VolunteerSpeakerRequest,
   })),
 );
+const VolunteerMyRequests = lazy(() =>
+  import("./pages/volunteer/VolunteerMyRequests").then((m) => ({
+    default: m.VolunteerMyRequests,
+  })),
+);
 const VolunteerConfirmedSpeaker = lazy(() =>
   import("./pages/volunteer/VolunteerConfirmedSpeaker").then((m) => ({
     default: m.VolunteerConfirmedSpeaker,
@@ -265,6 +270,10 @@ export const router = createBrowserRouter([
       // there is nothing here for `whenCapable` to remove. A UI gate is not
       // authorization in any case — the server decides, per request.
       { path: "speaker-request", element: withSuspense(<VolunteerSpeakerRequest />) },
+      // A different, self-scoped read from the Connector's unit-wide queue.
+      // The verified principal is the filer predicate server-side; the browser
+      // supplies no host id and cannot choose whose requests are returned.
+      { path: "my-requests", element: withSuspense(<VolunteerMyRequests />) },
       // Customer §6 step 9: the other end of the intake above. Mounted
       // unconditionally for the same reason it is — a route is a claim about
       // what exists, not a permission. `GET .../cba/confirmed-speakers` and the

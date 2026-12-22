@@ -2,6 +2,7 @@ import { Outlet, Link, useLocation, useNavigate } from "react-router";
 import {
   LayoutDashboard,
   ClipboardList,
+  ListChecks,
   UserCheck,
   UserCircle,
   Briefcase,
@@ -21,6 +22,7 @@ const navigation = [
   // Customer §12: the Event Host's own capability, backed by a `/v1` route
   // rather than by the absent legacy portal API — as is the page below it.
   { name: "Request a Speaker", href: "/volunteer-portal/speaker-request", icon: Briefcase },
+  { name: "My Speaker Requests", href: "/volunteer-portal/my-requests", icon: ListChecks },
   // Customer §6 step 9: the other end of the intake above, so it sits beside
   // it. `GET .../cba/confirmed-speakers` and the hand-off `POST` are
   // `admin`/`coordinator` server-side whatever this shell renders — the page

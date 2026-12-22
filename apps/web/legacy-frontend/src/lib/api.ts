@@ -3030,6 +3030,23 @@ export async function fetchSpeakerRequests(unitId: string): Promise<SpeakerReque
   );
 }
 
+/**
+ * `GET /v1/units/{unit_id}/host/speaker-requests` — requests filed by the
+ * signed-in Event Host.
+ *
+ * This is intentionally distinct from {@link fetchSpeakerRequests}. The latter
+ * is the Connector's unit-wide queue; this route filters on the verified
+ * principal server-side and accepts no actor id from the browser. Requests
+ * filed before the server began recording their filer are truthfully absent.
+ */
+export async function fetchMySpeakerRequests(unitId: string): Promise<SpeakerRequestList> {
+  return requestJson<SpeakerRequestList>(
+    `/v1/units/${encodeURIComponent(unitId)}/host/speaker-requests`,
+    { method: "GET" },
+    { authenticated: true },
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Speaker contacts (CBA-CONTACT-MANAGEMENT, customer §13)
 //
@@ -3934,6 +3951,33 @@ export async function fetchSpeakerFeedbackSummary(
   return requestJson<SpeakerFeedbackSummary>(
     `/v1/units/${encodeURIComponent(unitId)}/speakers/` +
       `${encodeURIComponent(speakerId)}/feedback-summary`,
+    { method: "GET" },
+    { authenticated: true },
+  );
+}
+
+/**
+ * Student feedback pooled over one unit, with the server's anonymity decision.
+ *
+ * There is no speaker breakdown or student-shaped field here. When publishing
+ * the pooled result would expose a suppressed speaker aggregate, both numbers
+ * remain `null` and `display_text` is the complete answer to render.
+ */
+export interface UnitSpeakerFeedbackSummary {
+  unit_id: string;
+  suppressed: boolean;
+  response_count: number | null;
+  mean_rating: number | null;
+  display_text: string;
+  minimum_responses: number;
+}
+
+/** `GET /v1/units/{unit_id}/speaker-feedback-summary` — server-owned unit aggregate. */
+export async function fetchUnitSpeakerFeedbackSummary(
+  unitId: string,
+): Promise<UnitSpeakerFeedbackSummary> {
+  return requestJson<UnitSpeakerFeedbackSummary>(
+    `/v1/units/${encodeURIComponent(unitId)}/speaker-feedback-summary`,
     { method: "GET" },
     { authenticated: true },
   );

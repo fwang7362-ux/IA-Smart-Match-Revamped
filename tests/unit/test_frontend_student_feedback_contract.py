@@ -215,6 +215,30 @@ def test_the_summary_helper_reads_the_connector_route() -> None:
     assert "authenticated: true" in helper
 
 
+def test_the_unit_aggregate_type_and_helper_expose_only_the_server_summary() -> None:
+    source = API_LIB.read_text(encoding="utf-8")
+    body = _interface_body(source, "UnitSpeakerFeedbackSummary")
+    helper = _helper_body(source, "fetchUnitSpeakerFeedbackSummary")
+
+    for required in (
+        "unit_id",
+        "suppressed",
+        "response_count",
+        "mean_rating",
+        "display_text",
+        "minimum_responses",
+    ):
+        assert required in body
+    for forbidden in ("speaker_professional_id", "student_id", "ratings", "comments", "rows"):
+        assert forbidden not in body
+
+    assert "/speaker-feedback-summary" in helper
+    assert "/speakers/" not in helper
+    assert "encodeURIComponent(unitId)" in helper
+    assert 'method: "GET"' in helper
+    assert "authenticated: true" in helper
+
+
 # ---------------------------------------------------------------------------
 # OQ-CBA-003 part 1 — nothing individual reaches a Connector
 # ---------------------------------------------------------------------------
